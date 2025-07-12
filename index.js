@@ -3,10 +3,9 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const { MongoClient, ServerApiVersion } = require('mongodb');
 
-// Initialize dotenv
+// Load .env variables
 dotenv.config();
 
-// Initialize app
 const app = express();
 const port = process.env.PORT || 5000;
 
@@ -14,12 +13,9 @@ const port = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
+// MongoDB URI
+const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.kvpilzc.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
-
-
-const uri =`mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.kvpilzc.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
-
-// Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
   serverApi: {
     version: ServerApiVersion.v1,
@@ -28,28 +24,44 @@ const client = new MongoClient(uri, {
   }
 });
 
+let usersCollection;
+
 async function run() {
   try {
-    // Connect the client to the server	(optional starting in v4.7)
     await client.connect();
-    // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
-  } finally {
-    // Ensures that the client will close when you finish/error
-    // await client.close();
+    const db = client.db("hrPulse"); // Change DB name if needed
+    usersCollection = db.collection("users");
+    console.log("✅ Connected to MongoDB");
+  } catch (err) {
+    console.error("❌ MongoDB connection failed:", err);
   }
 }
 run().catch(console.dir);
 
+// ✅ POST route to save user from Register/Login
+app.post("/users", async (req, res) => {
+  try {
+    const user = req.body;
+    const existing = await usersCollection.findOne({ uid: user.uid });
 
+    if (existing) {
+      return res.status(200).json({ message: "User already exists" });
+    }
+
+    user.isVerified = false; // default value
+    const result = await usersCollection.insertOne(user);
+    res.status(201).json({ message: "User created", insertedId: result.insertedId });
+  } catch (err) {
+    console.error("POST /users error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Test route
 app.get('/', (req, res) => {
   res.send('HRPulse Server is Running...');
 });
 
-// Start server
 app.listen(port, () => {
-  console.log(`Server running on port ${port}`);
+  console.log(`🚀 Server running on port ${port}`);
 });
