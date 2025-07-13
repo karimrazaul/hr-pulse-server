@@ -85,7 +85,33 @@ app.get("/worksheets", async (req, res) => {
   }
 });
 
+// ✅ DELETE: Delete a worksheet task
+app.delete("/worksheets/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await worksheetCollection.deleteOne({ _id: new ObjectId(id) });
+    res.send(result);
+  } catch (err) {
+    console.error("DELETE /worksheets/:id error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
+// ✅ PUT: Update a worksheet task
+app.put("/worksheets/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const updatedTask = req.body;
+    const result = await worksheetCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: updatedTask }
+    );
+    res.send(result);
+  } catch (err) {
+    console.error("PUT /worksheets/:id error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Test route
 app.get('/', (req, res) => {
