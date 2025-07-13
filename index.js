@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
 // Load .env variables
 dotenv.config();
@@ -25,12 +25,14 @@ const client = new MongoClient(uri, {
 });
 
 let usersCollection;
+let worksheetCollection;
 
 async function run() {
   try {
     await client.connect();
     const db = client.db("hrPulse"); // Change DB name if needed
     usersCollection = db.collection("users");
+    worksheetCollection = db.collection("worksheets");
     console.log("✅ Connected to MongoDB");
   } catch (err) {
     console.error("❌ MongoDB connection failed:", err);
@@ -56,6 +58,34 @@ app.post("/users", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// ✅ POST: Add a worksheet task
+app.post("/worksheets", async (req, res) => {
+  try {
+    const task = req.body;
+    const result = await worksheetCollection.insertOne(task);
+    res.status(201).json(result);
+  } catch (err) {
+    console.error("POST /worksheets error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ✅ GET: Get all worksheet tasks for a specific employee (by email)
+app.get("/worksheets", async (req, res) => {
+  try {
+    const email = req.query.email;
+    if (!email) return res.status(400).json({ error: "Email is required" });
+
+    const tasks = await worksheetCollection.find({ email }).sort({ date: -1 }).toArray();
+    res.send(tasks);
+  } catch (err) {
+    console.error("GET /worksheets error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
 
 // Test route
 app.get('/', (req, res) => {
