@@ -62,6 +62,24 @@ app.post("/users", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+// ✅ GET: Single user by email
+app.get("/users/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const user = await usersCollection.findOne({ email });
+
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    res.json(user);
+  } catch (err) {
+    console.error("GET /users/:email error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
 
 // ✅ POST: Add a worksheet task
 app.post("/worksheets", async (req, res) => {
@@ -202,6 +220,74 @@ app.post("/payroll", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// GET salary history for specific employee by email/uid
+app.get("/employee-salary-history/:slug", async (req, res) => {
+  try {
+    const slug = req.params.slug;
+
+    const user = await usersCollection.findOne({
+      $or: [{ email: slug }, { uid: slug }]
+    });
+
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    const payments = await paymentsCollection
+      .find({ email: user.email })
+      .sort({ year: 1, month: 1 })
+      .toArray();
+
+    res.json({
+      user: {
+        name: user.name,
+        photo: user.photo,
+        designation: user.designation,
+        email: user.email
+      },
+      payments
+    });
+  } catch (err) {
+    console.error("GET /employee-salary-history/:slug error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+// GET /details/:slug  (or /employee-details/:slug)
+app.get('/details/:slug', async (req, res) => {
+  try {
+    const slug = req.params.slug;
+
+    // Find user by email or uid
+    const user = await usersCollection.findOne({
+      $or: [{ email: slug }, { uid: slug }]
+    });
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Get payments sorted by year/month
+    const payments = await paymentsCollection
+      .find({ email: user.email })
+      .sort({ year: 1, month: 1 })
+      .toArray();
+
+    res.json({
+      user: {
+        name: user.name,
+        photo: user.photo, // or user.photoURL
+        designation: user.designation,
+        email: user.email,
+      },
+      payments,
+    });
+  } catch (err) {
+    console.error('GET /details/:slug error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 
 // Test route
