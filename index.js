@@ -27,6 +27,7 @@ const client = new MongoClient(uri, {
 let usersCollection;
 let worksheetCollection;
 let paymentsCollection;
+let payrollCollection;
 
 async function run() {
   try {
@@ -35,6 +36,7 @@ async function run() {
     usersCollection = db.collection("users");
     worksheetCollection = db.collection("worksheets");
     paymentsCollection = db.collection("payments");
+    payrollCollection = db.collection("payroll");
     console.log("✅ Connected to MongoDB");
   } catch (err) {
     console.error("❌ MongoDB connection failed:", err);
@@ -148,6 +150,59 @@ app.get("/payment-history", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+app.get("/users", async (req, res) => {
+  try {
+    const employees = await usersCollection.find({ role: "Employee" }).toArray();
+    res.json(employees);
+  } catch (err) {
+    console.error("GET /users error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch("/users/:id/verify", async (req, res) => {
+  try {
+    const userId = req.params.id;
+    const { isVerified } = req.body;
+
+    const result = await usersCollection.updateOne(
+      { _id: new ObjectId(userId) },
+      { $set: { isVerified } }
+    );
+
+    res.json({ success: result.modifiedCount > 0 });
+  } catch (err) {
+    console.error("PATCH /users/:id/verify error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+app.post("/payroll", async (req, res) => {
+  try {
+    const { employeeId, name, email, salary, month, year } = req.body;
+
+    if (!employeeId || !month || !year || !salary || !email) {
+      return res.status(400).json({ error: "All fields required" });
+    }
+
+    const result = await payrollCollection.insertOne({
+      employeeId,
+      name,
+      email,
+      salary,
+      month,
+      year,
+      status: "pending", // default for admin approval
+      createdAt: new Date()
+    });
+
+    res.status(201).json({ message: "Payroll request created", insertedId: result.insertedId });
+  } catch (err) {
+    console.error("POST /payroll error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 // Test route
 app.get('/', (req, res) => {
