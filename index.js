@@ -26,6 +26,7 @@ const client = new MongoClient(uri, {
 
 let usersCollection;
 let worksheetCollection;
+let paymentsCollection;
 
 async function run() {
   try {
@@ -33,6 +34,7 @@ async function run() {
     const db = client.db("hrPulse"); // Change DB name if needed
     usersCollection = db.collection("users");
     worksheetCollection = db.collection("worksheets");
+    paymentsCollection = db.collection("payments");
     console.log("✅ Connected to MongoDB");
   } catch (err) {
     console.error("❌ MongoDB connection failed:", err);
@@ -109,6 +111,40 @@ app.put("/worksheets/:id", async (req, res) => {
     res.send(result);
   } catch (err) {
     console.error("PUT /worksheets/:id error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ✅ GET payment history for an employee with pagination
+app.get("/payment-history", async (req, res) => {
+  try {
+    const email = req.query.email;
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const skip = (page - 1) * limit;
+
+    if (!email) {
+      return res.status(400).json({ error: "Email is required" });
+    }
+
+    const query = { email };
+    const cursor = paymentsCollection
+      .find(query)
+      .sort({ year: 1, month: 1 }) // Sort by earliest Month/Year
+      .skip(skip)
+      .limit(limit);
+
+    const payments = await cursor.toArray();
+    const total = await paymentsCollection.countDocuments(query);
+
+    res.json({
+      payments,
+      total,
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+    });
+  } catch (err) {
+    console.error("GET /payment-history error:", err);
     res.status(500).json({ error: err.message });
   }
 });
