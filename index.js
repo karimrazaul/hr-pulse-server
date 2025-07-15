@@ -44,6 +44,74 @@ async function run() {
 }
 run().catch(console.dir);
 
+// PUT /users/:id/make-admin
+app.put("/users/:id/make-admin", async (req, res) => {
+  try {
+    const userId = req.params.id;
+
+    // Optional: Add a check to only allow current admins to promote others
+    // Example: if (!req.user || req.user.role !== "Admin") return res.status(403).json({ error: "Forbidden" });
+
+    const result = await usersCollection.updateOne(
+      { _id: new ObjectId(userId) },
+      { $set: { role: "Admin" } }
+    );
+
+    if (result.modifiedCount === 0) {
+      return res.status(404).json({ error: "User not found or already admin" });
+    }
+
+    res.json({ success: true, message: "User promoted to Admin" });
+  } catch (err) {
+    console.error("PUT /users/:id/make-admin error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+// PATCH /users/:id/fire
+app.patch("/users/:id/fire", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await usersCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { isFired: true } }
+    );
+    res.json({ success: result.modifiedCount > 0 });
+  } catch (err) {
+    console.error("PATCH /users/:id/fire error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+// PUT /users/:id/make-hr
+app.put("/users/:id/make-hr", async (req, res) => {
+  try {
+    const result = await usersCollection.updateOne(
+      { _id: new ObjectId(req.params.id), role: "Employee" },
+      { $set: { role: "HR" } }
+    );
+    res.json({ success: result.modifiedCount > 0 });
+  } catch (err) {
+    console.error("PUT /users/:id/make-hr error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+// PATCH /users/:id/salary
+app.patch("/users/:id/salary", async (req, res) => {
+  try {
+    const { salary } = req.body;
+    if (!salary) return res.status(400).json({ error: "Salary required" });
+
+    const result = await usersCollection.updateOne(
+      { _id: new ObjectId(req.params.id) },
+      { $set: { salary: parseFloat(salary) } }
+    );
+    res.json({ success: result.modifiedCount > 0 });
+  } catch (err) {
+    console.error("PATCH /users/:id/salary error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
 // ✅ POST route to save user from Register/Login
 app.post("/users", async (req, res) => {
   try {
