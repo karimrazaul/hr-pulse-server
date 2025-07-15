@@ -195,6 +195,7 @@ app.patch("/users/:id/verify", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
 app.post("/payroll", async (req, res) => {
   try {
     const { employeeId, name, email, salary, month, year } = req.body;
@@ -288,6 +289,33 @@ app.get('/details/:slug', async (req, res) => {
   }
 });
 
+app.get('/progress', async (req, res) => {
+  try {
+    const { name, month } = req.query;
+
+    if (!month) {
+      return res.status(400).json({ error: "Month is required" });
+    }
+
+    const query = {
+      date: { $regex: new RegExp(`^${month}`, 'i') }, // match month at start
+    };
+
+    if (name) {
+      query.name = name;
+    }
+
+    const records = await worksheetCollection
+      .find(query)
+      .sort({ date: -1 })
+      .toArray();
+
+    res.json(records);
+  } catch (err) {
+    console.error("GET /progress error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 
 // Test route
