@@ -28,6 +28,7 @@ let usersCollection;
 let worksheetCollection;
 let paymentsCollection;
 let payrollCollection;
+let messagesCollection;
 
 async function run() {
   try {
@@ -37,6 +38,8 @@ async function run() {
     worksheetCollection = db.collection("worksheets");
     paymentsCollection = db.collection("payments");
     payrollCollection = db.collection("payroll");
+    messagesCollection = db.collection("messages");
+
     console.log("✅ Connected to MongoDB");
   } catch (err) {
     console.error("❌ MongoDB connection failed:", err);
@@ -462,6 +465,42 @@ app.get('/progress', async (req, res) => {
     res.json(records);
   } catch (err) {
     console.error("GET /progress error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// message for admin
+app.post("/messages", async (req, res) => {
+  try {
+    const { email, message } = req.body;
+
+    if (!email || !message) {
+      return res.status(400).json({ error: "Email and message are required" });
+    }
+
+    const result = await messagesCollection.insertOne({
+      email,
+      message,
+      createdAt: new Date()
+    });
+
+    res.status(201).json({ success: true, insertedId: result.insertedId });
+  } catch (err) {
+    console.error("POST /messages error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+// ✅ GET: View all messages (admin only)
+app.get("/messages", async (req, res) => {
+  try {
+    const messages = await messagesCollection
+      .find({})
+      .sort({ createdAt: -1 }) // newest first
+      .toArray();
+
+    res.json(messages);
+  } catch (err) {
+    console.error("GET /messages error:", err);
     res.status(500).json({ error: err.message });
   }
 });
