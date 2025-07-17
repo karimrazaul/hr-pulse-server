@@ -32,7 +32,7 @@ let payrollCollection;
 async function run() {
   try {
     await client.connect();
-    const db = client.db("hrPulse"); // Change DB name if needed
+    const db = client.db("hrPulse");
     usersCollection = db.collection("users");
     worksheetCollection = db.collection("worksheets");
     paymentsCollection = db.collection("payments");
@@ -110,6 +110,61 @@ app.patch("/users/:id/salary", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+app.patch("/payroll/:id/pay", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const paymentDate = new Date();
+
+    console.log("💥 Attempting to pay payroll with ID:", id);
+
+    const payroll = await payrollCollection.findOne({
+      _id: new ObjectId(id),
+      status: { $ne: "paid" }
+    });
+
+    if (!payroll) {
+      console.log("❌ Payroll not found or already paid");
+      return res.status(404).json({ error: "Payroll not found or already paid" });
+    }
+
+    console.log("🧾 Payroll found:", payroll);
+
+    const insertResult = await paymentsCollection.insertOne({
+      employeeId: payroll.employeeId,
+      name: payroll.name,
+      email: payroll.email,
+      salary: payroll.salary,
+      month: payroll.month,
+      year: payroll.year,
+      paymentDate
+    });
+
+    console.log("✅ Payment inserted:", insertResult.insertedId);
+
+    const transactionId = insertResult.insertedId.toString();
+    await paymentsCollection.updateOne(
+      { _id: insertResult.insertedId },
+      { $set: { transactionId } }
+    );
+
+    await payrollCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status: "paid", paymentDate } }
+    );
+
+    console.log("📌 Payroll updated as paid");
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("PATCH /payroll/:id/pay error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+
+
 
 
 // ✅ POST route to save user from Register/Login
@@ -237,15 +292,31 @@ app.get("/payment-history", async (req, res) => {
   }
 });
 
+// ✅ FIXED: Return all active (not fired) employees, whether verified or not
 app.get("/users", async (req, res) => {
   try {
-    const employees = await usersCollection.find({ role: "Employee" }).toArray();
+    const employees = await usersCollection
+      .find({ isFired: { $ne: true } }) // ❗ only exclude fired employees
+      .toArray();
+
     res.json(employees);
   } catch (err) {
     console.error("GET /users error:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
+
+// Admin route: Return ALL users regardless of verification status
+app.get("/users/all", async (req, res) => {
+  try {
+    const users = await usersCollection.find({}).toArray();
+    res.json(users);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 app.patch("/users/:id/verify", async (req, res) => {
   try {
@@ -286,6 +357,16 @@ app.post("/payroll", async (req, res) => {
     res.status(201).json({ message: "Payroll request created", insertedId: result.insertedId });
   } catch (err) {
     console.error("POST /payroll error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+// ADD THIS MISSING ROUTE 👇
+app.get("/payroll", async (req, res) => {
+  try {
+    const payrolls = await payrollCollection.find({}).toArray();
+    res.json(payrolls);
+  } catch (err) {
+    console.error("GET /payroll error:", err);
     res.status(500).json({ error: err.message });
   }
 });
