@@ -6,6 +6,9 @@ const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 // Load .env variables
 dotenv.config();
 
+const Stripe = require('stripe');
+const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
+
 const app = express();
 const port = process.env.PORT || 5000;
 
@@ -208,16 +211,53 @@ app.get("/users/:email", async (req, res) => {
 
 
 // ✅ POST: Add a worksheet task
+// app.post("/worksheets", async (req, res) => {
+//   try {
+//     const task = req.body;
+//     const result = await worksheetCollection.insertOne(task);
+//     res.status(201).json(result);
+//   } catch (err) {
+//     console.error("POST /worksheets error:", err);
+//     res.status(500).json({ error: err.message });
+//   }
+// });
+// ✅ POST: Add a worksheet task
 app.post("/worksheets", async (req, res) => {
   try {
-    const task = req.body;
-    const result = await worksheetCollection.insertOne(task);
+    const { task, hours, date, email, name } = req.body;
+
+    if (!email || !task || !hours || !date) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    let finalName = name;
+
+    // Optional fallback: Fetch name if missing
+    if (!finalName) {
+      const user = await usersCollection.findOne({ email });
+      if (user?.name) {
+        finalName = user.name;
+      } else {
+        finalName = "Unknown"; // fallback if user not found
+      }
+    }
+
+    const newTask = {
+      task,
+      hours: Number(hours),
+      date,
+      email,
+      name: finalName,
+    };
+
+    const result = await worksheetCollection.insertOne(newTask);
     res.status(201).json(result);
   } catch (err) {
     console.error("POST /worksheets error:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
 
 // ✅ GET: Get all worksheet tasks for a specific employee (by email)
 app.get("/worksheets", async (req, res) => {
@@ -245,21 +285,61 @@ app.delete("/worksheets/:id", async (req, res) => {
   }
 });
 
-// ✅ PUT: Update a worksheet task
+// // ✅ PUT: Update a worksheet task
+// app.put("/worksheets/:id", async (req, res) => {
+//   try {
+//     const id = req.params.id;
+//     const updatedTask = req.body;
+//     const result = await worksheetCollection.updateOne(
+//       { _id: new ObjectId(id) },
+//       { $set: updatedTask }
+//     );
+//     res.send(result);
+//   } catch (err) {
+//     console.error("PUT /worksheets/:id error:", err);
+//     res.status(500).json({ error: err.message });
+//   }
+// });
 app.put("/worksheets/:id", async (req, res) => {
   try {
     const id = req.params.id;
-    const updatedTask = req.body;
+    let { task, hours, date } = req.body;
+
+    // Find the original task (to get email and name)
+    const original = await worksheetCollection.findOne({ _id: new ObjectId(id) });
+    if (!original) {
+      return res.status(404).json({ error: "Worksheet not found" });
+    }
+
+    let name = original.name;
+    const email = original.email;
+
+    // If name is missing (from old data), fetch it
+    if (!name) {
+      const user = await usersCollection.findOne({ email });
+      name = user?.name || "Unknown";
+    }
+
+    const updatedTask = {
+      task,
+      hours: Number(hours),
+      date,
+      name,     // ✅ ensure name is stored again
+      email,    // ✅ keep original email
+    };
+
     const result = await worksheetCollection.updateOne(
       { _id: new ObjectId(id) },
       { $set: updatedTask }
     );
+
     res.send(result);
   } catch (err) {
     console.error("PUT /worksheets/:id error:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
 
 // ✅ GET payment history for an employee with pagination
 app.get("/payment-history", async (req, res) => {
@@ -443,31 +523,56 @@ app.get('/details/:slug', async (req, res) => {
 
 app.get('/progress', async (req, res) => {
   try {
-    const { name, month } = req.query;
+    const { email, month } = req.query;
 
     if (!month) {
       return res.status(400).json({ error: "Month is required" });
     }
 
-    const query = {
-      date: { $regex: new RegExp(`^${month}`, 'i') }, // match month at start
+    const monthMap = {
+      January: 0, February: 1, March: 2, April: 3,
+      May: 4, June: 5, July: 6, August: 7,
+      September: 8, October: 9, November: 10, December: 11
     };
 
-    if (name) {
-      query.name = name;
+    const monthIndex = monthMap[month];
+    if (monthIndex === undefined) {
+      return res.status(400).json({ error: "Invalid month name" });
     }
 
-    const records = await worksheetCollection
-      .find(query)
-      .sort({ date: -1 })
+    const allTasks = await worksheetCollection
+      .find(email ? { email } : {})
       .toArray();
 
-    res.json(records);
+    const filtered = allTasks.filter(task => {
+      if (!task.date) return false;
+
+      const dateObj = new Date(task.date);
+      return dateObj.getMonth() === monthIndex;
+    });
+
+    // Add missing names from users collection
+    const enriched = await Promise.all(
+      filtered.map(async (task) => {
+        if (!task.name) {
+          const user = await usersCollection.findOne({ email: task.email });
+          task.name = user?.name || "Unknown";
+        }
+        return task;
+      })
+    );
+
+    // Sort by date descending
+    enriched.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    res.json(enriched);
   } catch (err) {
     console.error("GET /progress error:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
+
 
 // message for admin
 app.post("/messages", async (req, res) => {
@@ -504,6 +609,41 @@ app.get("/messages", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+// ✅ ADD THIS route BEFORE app.listen
+app.get("/users/all", async (req, res) => {
+  try {
+    const users = await usersCollection.find({}).toArray();
+    res.json(users);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+// POST /create-payment-intent
+app.post("/create-payment-intent", async (req, res) => {
+  try {
+    const { salary } = req.body;
+
+    if (!salary || isNaN(salary)) {
+      return res.status(400).json({ error: "Invalid salary" });
+    }
+
+    const amount = parseInt(salary) * 100; // Stripe expects amount in cents
+
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount,
+      currency: "bdt", // Bangladeshi Taka
+      payment_method_types: ["card"],
+    });
+
+    res.send({
+      clientSecret: paymentIntent.client_secret,
+    });
+  } catch (err) {
+    console.error("Stripe Payment Intent error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 
 // Test route
