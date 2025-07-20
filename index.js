@@ -1,6 +1,9 @@
 // Basic Setup
 const express = require('express');
 const cors = require('cors');
+const jwt = require("jsonwebtoken");
+const { verifyToken, isAdmin, isHR, isEmployee } = require("./middleware/auth");
+
 const dotenv = require('dotenv');
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const Stripe = require('stripe');
@@ -92,6 +95,23 @@ app.post("/users", async (req, res) => {
   }
 });
 
+// 🔐 Issue JWT Token to frontend after login/registration
+app.post("/jwt", async (req, res) => {
+  const { email } = req.body;
+
+  const user = await usersCollection.findOne({ email });
+  if (!user) return res.status(401).json({ error: "User not found" });
+
+  const token = jwt.sign(
+    { email: user.email, role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  res.json({ token });
+});
+
+
 // Role and Status Updates
 app.put("/users/:id/make-admin", async (req, res) => {
   try {
@@ -130,7 +150,7 @@ app.patch("/users/:id/fire", async (req, res) => {
   }
 });
 
-app.patch("/users/:id/salary", async (req, res) => {
+app.patch("/users/:id/salary",verifyToken, isAdmin, async (req, res) => {
   try {
     const { salary } = req.body;
     if (!salary) return res.status(400).json({ error: "Salary required" });
@@ -223,7 +243,7 @@ app.delete("/worksheets/:id", async (req, res) => {
 
 // ========== PAYMENTS & PAYROLL ==========
 
-app.post("/payroll", async (req, res) => {
+app.post("/payroll",verifyToken, isHR, async (req, res) => {
   try {
     const { employeeId, name, email, salary, month, year } = req.body;
 
