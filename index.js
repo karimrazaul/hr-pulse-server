@@ -126,6 +126,7 @@ app.put("/users/:id/make-admin", async (req, res) => {
   }
 });
 
+
 app.put("/users/:id/make-hr", async (req, res) => {
   try {
     const result = await usersCollection.updateOne(
@@ -177,7 +178,7 @@ app.patch("/users/:id/verify", async (req, res) => {
   }
 });
 
-// ========== WORKSHEETS ==========
+// ========== WORK SHEETS ==========
 
 app.post("/worksheets", async (req, res) => {
   try {
